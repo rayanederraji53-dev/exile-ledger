@@ -1,6 +1,6 @@
 # Exile Ledger
 
-Find Path of Exile 2 currency exchange routes that fit your Chaos budget, then check the quantities against offers in game.
+Find Path of Exile 2 currency exchange routes to find the most profitable trades and make those divs  , then check the quantities against offers in game.
 
 **Windows desktop** · **.NET Framework 4.8** · **Conquerors of Wraeclast softcore** · **v1.0.0**
 
