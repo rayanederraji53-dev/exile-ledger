@@ -4,15 +4,17 @@ Find Path of Exile 2 currency exchange routes that fit your Chaos budget, then c
 
 **Windows desktop** · **.NET Framework 4.8** · **Conquerors of Wraeclast softcore** · **v1.0.0**
 
-[Trading guide](docs/Trading.md) · [Build and test](docs/Development.md) · [Release notes](CHANGELOG.md)
+[Download for Windows](https://github.com/rayanederraji53-dev/exile-ledger/releases/latest/download/ExileLedger.exe) · [All downloads](https://github.com/rayanederraji53-dev/exile-ledger/releases/latest) · [Trading guide](docs/Trading.md) · [Build and test](docs/Development.md) · [Release notes](CHANGELOG.md)
 
 ![Trade routes and editable order amounts using the bundled 21 Chaos example](docs/images/routes.png)
 
 ## Download and run
 
-1. Open **Releases** on this repository and select the latest release.
+1. Open the [latest release](https://github.com/rayanederraji53-dev/exile-ledger/releases/latest).
 2. Download **ExileLedger.exe** for the standalone app, or extract the **windows.zip** package for the app and offline guides.
 3. Run **ExileLedger.exe**. No installer, game credentials or API key are required. This build is unsigned. The release includes SHA-256 checksums.
+
+The app checks for market data at launch and every hour while open. Click **Refresh** to check manually. The footer reports the check time in UTC. The timestamp at the top shows the exchange snapshot hour, which can stay the same after a successful check.
 
 ## Try a small trade
 

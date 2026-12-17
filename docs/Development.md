@@ -9,6 +9,7 @@ Use a Windows machine with .NET Framework 4.8 and WPF. The build scripts use the
 | `.\Build.cmd` | Compiles an optimized standalone app into `build\ExileLedger.exe`. |
 | `.\Build.cmd test` | Compiles the app and runs the offline optimizer and WPF tests. Produces PNG previews under `build`. |
 | `.\build\Preview.exe --window-test` | Optional interactive-desktop test. Uses a hidden window to exercise startup, resizing, maximizing and restoring across monitors. |
+| `.\build\Preview.exe --refresh-test` | Optional live button test. Clicks **Refresh** in WPF, checks the exchange, categories and results, and renders `build\refreshed.png` without writing to your app cache. |
 | `.\build\Check.exe live` | Optional network test. Downloads a snapshot and checks all reference categories. Writes JSON to the ignored build directory. |
 
 Run the offline tests first to create both test executables. They use `sample.json` and `reference.json`. Tests cover budgets from 1 to 500 Chaos, sorting, gold and volume limits, integer conversions, editing orders, filtering, price directions and UI layouts.

@@ -62,7 +62,11 @@ namespace ExileLedger {
         readonly CancellationTokenSource lifetime=new CancellationTokenSource();
         CancellationTokenSource searchCancel;
         readonly DispatcherTimer debounce=new DispatcherTimer(),hourly=new DispatcherTimer();
-        DateTime lastRequest;
+        DateTime lastManualCheck,lastChecked;
+        bool started,sameHour;
+        internal Func<Snapshot,CancellationToken,Snapshot> ReadExchange=Feeds.Live;
+        internal delegate List<Section> CatalogReader(List<Section> old,Action<string> progress,CancellationToken token,out int failed);
+        internal CatalogReader ReadCatalog=Feeds.Catalog;
         public Desktop(bool test) {
             preview=test;
             W=(Window)XamlReader.Parse(Files.Read("Main.xaml"));
@@ -83,7 +87,7 @@ namespace ExileLedger {
             hourly.Interval=TimeSpan.FromHours(1);
             hourly.Tick+=(s,e)=>Refresh();
             foreach(var n in optNames)Box(n).TextChanged+=(s,e)=>{if(!loading){debounce.Stop();debounce.Start();}};
-            Btn("Reload").Click+=(s,e)=>Refresh();
+            Btn("Reload").Click+=(s,e)=>Refresh(true);
             Btn("Reset").Click+=(s,e)=>{SetOptions(new Options());mode=0;Box("Search").Clear();Recompute();};
             Btn("Flips").Click+=(s,e)=>Navigate(false);
             Btn("Index").Click+=(s,e)=>Navigate(true);
@@ -101,7 +105,7 @@ namespace ExileLedger {
             List("Categories").SelectedIndex=0;
             Navigate(false);UpdateStamp();
             W.Closing+=(s,e)=>{closing=true;lifetime.Cancel();if(searchCancel!=null)searchCancel.Cancel();debounce.Stop();hourly.Stop();};
-            if(!test)W.ContentRendered+=(s,e)=>{if(lastRequest!=default(DateTime))return; Recompute();Refresh();hourly.Start();};
+            if(!test)W.ContentRendered+=(s,e)=>{if(started)return;started=true;Recompute();Refresh();hourly.Start();};
         }
         Thickness StepMargin { get {return compact?new Thickness(0,3,5,3):new Thickness(0,6,5,6);} }
         void Layout(Size size) {
@@ -165,43 +169,55 @@ namespace ExileLedger {
             bool warn=example||data.Old||fromCache||partial||liveFailed;
             string state=(example?"Bundled example. ":fromCache?"Saved snapshot. ":data.Old?"Older snapshot. ":"")+
                 (partial?"Some category prices are cached. ":"");
-            Status(state+"Hourly trade averages. Verify prices and stock in game. The scanner refreshes every hour.",warn);
+            string checkedAt=lastChecked==default(DateTime)?"":"Checked "+lastChecked.ToString("HH:mm:ss 'UTC'",Files.Inv)+
+                (sameHour?" · Same market hour. ":" · Exchange updated. ");
+            Status(checkedAt+state+"Hourly trade averages. Verify prices and stock in game.",warn);
         }
 
 
-        async void Refresh(){
-            if(refreshing||closing||preview)return;
-            if((DateTime.UtcNow-lastRequest).TotalMinutes<5){
-                Status("Already checked within 5 minutes. The next automatic refresh runs hourly.");return;
+        internal async void Refresh(bool manual=false){
+            if(refreshing||closing)return;
+            var requested=DateTime.UtcNow;
+            var next=lastManualCheck.AddMinutes(5);
+            if(manual&&requested<next){
+                string message=liveFailed?"Last exchange check failed. ":"";
+                Status(message+"Manual refresh available at "+next.ToString("HH:mm:ss 'UTC'",Files.Inv)+
+                    ". Automatic checks run hourly.",liveFailed);return;
             }
-            lastRequest=DateTime.UtcNow;refreshing=true;
-            Btn("Reload").Content="Updating";Btn("Reload").IsEnabled=false;
+            if(manual)lastManualCheck=requested;
+            refreshing=true;
+            var button=Btn("Reload");
+            button.Content="Updating";button.IsEnabled=false;
             var token=lifetime.Token;
             string fail=null;
             try{
-                Status("Checking the latest PoE2Scout exchange snapshot…");
-                var old=data;
-                var now=await Task.Run(()=>Feeds.Live(example?null:old,token),token);
-                if(closing)return;
-                if(now.Epoch<old.Epoch)throw new InvalidDataException("Service returned an earlier hour.");
-                data=now;fromCache=false;example=false;liveFailed=false;
-                try{Files.Save(Cache,now.Compact());}catch(IOException){}
-                UpdateStamp();if(now.Epoch!=old.Epoch)Recompute();Prices();
-            }catch(OperationCanceledException){return;}
-            catch(Exception ex){fail=ex.GetBaseException().Message;liveFailed=true;UpdateStamp();}
-            try{
-                if(closing)return;
+                try{
+                    Status("Checking the latest PoE2Scout exchange snapshot…");
+                    var prior=example?null:data;
+                    var now=await Task.Run(()=>ReadExchange(prior,token),token);
+                    if(closing)return;
+                    if(now.Epoch<data.Epoch)throw new InvalidDataException("Service returned an earlier hour.");
+                    sameHour=Object.ReferenceEquals(now,prior);
+                    data=now;fromCache=false;example=false;liveFailed=false;
+                    lastChecked=DateTime.UtcNow;
+                    UpdateStamp();
+                    if(!sameHour){
+                        Recompute();Prices();
+                        if(!preview)try{Files.Save(Cache,now.Compact());}catch(IOException){}catch(UnauthorizedAccessException){}
+                    }
+                }catch(OperationCanceledException){return;}
+                catch(Exception ex){fail=ex.GetBaseException().Message;liveFailed=true;UpdateStamp();}
                 var old=catalog;
                 int failed=0;
                 var progress=new Progress<string>(p=>{if(!closing&&refreshing)Status((fail==null?"":"Exchange unavailable. ")+p);});
-                var list=await Task.Run(()=>Feeds.Catalog(old,((IProgress<string>)progress).Report,token,out failed),token);
+                var list=await Task.Run(()=>ReadCatalog(old,((IProgress<string>)progress).Report,token,out failed),token);
                 if(closing)return;
                 catalog=list;partial=failed>0||list.Count!=24;
-                Files.Save(Reference,Files.Json.Serialize(list));
                 Prices();
+                if(!preview)Files.Save(Reference,Files.Json.Serialize(list));
             }catch(OperationCanceledException){return;}
             catch(Exception ex){partial=true;fail=fail??ex.GetBaseException().Message;}
-            finally{refreshing=false;Btn("Reload").Content="Refresh";Btn("Reload").IsEnabled=true;UpdateStamp();}
+            finally{refreshing=false;button.Content="Refresh";button.IsEnabled=true;UpdateStamp();}
             if(fail!=null)Status("Refresh incomplete. "+fail+"  •  See the snapshot date above.",true);
             else DescribeState();
         }

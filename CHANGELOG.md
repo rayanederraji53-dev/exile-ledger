@@ -8,6 +8,7 @@ First packaged Windows release of Exile Ledger for Conquerors of Wraeclast softc
 - Set your available Chaos, reserve, gold cap, trading volume limits and price cushion.
 - Check each order against offers in game, copy the steps and export filtered targets as CSV.
 - Search the price index across 24 categories.
+- Check the exchange manually after startup and see the check time, unchanged market hour or next available refresh time.
 - Move the window between displays, resize it and keep the order controls accessible on smaller screens.
 
 ### Download options

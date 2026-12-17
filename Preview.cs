@@ -8,6 +8,8 @@ using System.Windows.Media.Imaging;
 using System.Windows.Interop;
 using System.Windows.Threading;
 using System.Runtime.InteropServices;
+using System.Collections.Generic;
+using System.Threading;
 using Screen=System.Windows.Forms.Screen;
 namespace ExileLedger {
     class Preview {
@@ -88,9 +90,68 @@ namespace ExileLedger {
                 }
             } finally {w.Close();}
         }
+        static void WaitForRefresh(Desktop ui,bool manual) {
+            var button=ui.Find<Button>("Reload");
+            if(manual)button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            else ui.Refresh();
+            Assert(!button.IsEnabled && (string)button.Content=="Updating","refresh in progress");
+            var frame=new DispatcherFrame();
+            var end=DateTime.UtcNow.AddMinutes(3);
+            var timer=new DispatcherTimer{Interval=TimeSpan.FromMilliseconds(50)};
+            timer.Tick+=(s,e)=>{if(button.IsEnabled||DateTime.UtcNow>end)frame.Continue=false;};
+            timer.Start();
+            try{Dispatcher.PushFrame(frame);}finally{timer.Stop();}
+            Assert(button.IsEnabled && (string)button.Content=="Refresh","refresh did not finish");
+        }
+        static void RefreshTest(bool live) {
+            var ui=new Desktop(true);ui.Recompute();
+            var status=ui.Find<TextBlock>("Status");
+            var hour=ui.Find<TextBlock>("Hour");
+            var trades=ui.Find<ListBox>("Trades");
+            var prices=ui.Find<ListBox>("AllItems");
+            var before=trades.ItemsSource;
+            var button=ui.Find<Button>("Reload");
+            if(live){
+                Console.WriteLine("Before click: "+hour.Text);
+                WaitForRefresh(ui,true);
+                Console.WriteLine("After click: "+hour.Text+" | "+ui.Find<TextBlock>("Age").Text);
+                Console.WriteLine(status.Text);
+                Console.WriteLine("Routes: "+trades.Items.Count+" Index rows: "+prices.Items.Count);
+                Assert(hour.Text.StartsWith("Exchange") && status.Text.Contains("Exchange updated."),"exchange refresh failed");
+                Assert(!status.Text.Contains("cached") && ui.Find<TextBlock>("Age").Text.Contains("24/24") &&
+                    prices.Items.Count>0 && trades.ItemsSource!=before,"incomplete live refresh");
+                Render(ui,"refreshed",1008,681);
+                return;
+            }
+            int calls=0;
+            var first=Snapshot.Load(Files.Read("sample"));
+            ui.ReadExchange=(prior,token)=>{calls++;return prior??first;};
+            ui.ReadCatalog=delegate(List<Section> old,Action<string> progress,CancellationToken token,out int failed){
+                failed=0;return old;
+            };
+            WaitForRefresh(ui,false);
+            Assert(trades.ItemsSource!=before && hour.Text.StartsWith("Exchange"),"startup refresh");
+            var original=trades.ItemsSource;
+            WaitForRefresh(ui,true);
+            Assert(calls==2 && status.Text.Contains("Same market hour") && trades.ItemsSource==original,"first manual check after startup");
+            button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Assert(button.IsEnabled && calls==2 && status.Text.Contains("available at"),"manual rate limit");
+            ui.ReadExchange=(prior,token)=>{throw new IOException("test connection failure");};
+            WaitForRefresh(ui,false);
+            Assert(status.Text.Contains("test connection failure") && hour.Text.StartsWith("Offline") && trades.ItemsSource==original,"preserve routes on failure");
+            ui.ReadExchange=(prior,token)=>new Snapshot{Epoch=first.Epoch+3600,Pairs=first.Pairs};
+            WaitForRefresh(ui,false);
+            Assert(status.Text.Contains("Exchange updated.") && hour.Text.StartsWith("Exchange") && trades.ItemsSource!=original,"new snapshot after failure");
+            Console.WriteLine("Refresh checks passed.");
+        }
         [STAThread] public static int Main(string[] args){
             try{
                 var app=new Application();
+                SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext());
+                if(args.Contains("--refresh-test")){
+                    System.Net.ServicePointManager.SecurityProtocol=System.Net.SecurityProtocolType.Tls12;
+                    RefreshTest(true);app.Shutdown();return 0;
+                }
                 var ui=new Desktop(true);ui.Recompute();
                 if(args.Contains("--window-test")){
                     app.ShutdownMode=ShutdownMode.OnExplicitShutdown;
@@ -152,6 +213,7 @@ namespace ExileLedger {
                 Assert(list.Items.Cast<Route>().All(r=>r.Start<=5),"reserve results");
                 ui.Find<TextBox>("Gold").Text="1";ui.Recompute();
                 Assert(list.Items.Count==0,"no candidates");
+                RefreshTest(false);
                 Console.WriteLine("UI checks passed.");
                 app.Shutdown();return 0;
             }catch(Exception ex){Console.Error.WriteLine(ex);return 1;}

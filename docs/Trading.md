@@ -26,7 +26,13 @@ The window fits the usable area of the display where it opens. You can resize, m
 
 [PoE2Scout](https://api.poe2scout.com/swagger/index.html) provides ExchangeSnapshot and SnapshotPairs. [poe.ninja](https://poe.ninja/docs/api) provides category reference prices. [PoE2DB](https://poe2db.tw/us/Currency_Exchange) provides the bundled fee table and [reforging recipes](https://poe2db.tw/us/Reforging_Bench). The embedded example is from 17 December 2026 at 00:00 UTC. Third-party data can lag, change format or become unavailable.
 
-The app keeps settings and last good snapshots in `%LOCALAPPDATA%\ExileLedger\Conquerors`. It checks for a new exchange hour before downloading all pairs. Manual refresh is limited to one check every five minutes. The reference catalog uses a separate 45-minute cache. The app is unsigned.
+The app keeps settings and last good snapshots in `%LOCALAPPDATA%\ExileLedger\Conquerors`. It checks for a new exchange hour before downloading all pairs. The reference catalog uses a separate 45-minute cache. The app is unsigned.
+
+### Checking for updates
+
+After the startup check finishes, you can click **Refresh** immediately. While it reads the feeds, the button shows **Updating**. The footer reports the check time and whether a new exchange snapshot was loaded. **Same market hour** means the provider still has the previous snapshot. Your edited quantities stay in place when that happens.
+
+Manual checks are spaced five minutes apart. If you click again sooner, the footer gives the next available UTC time. Automatic hourly checks run independently. A feed failure leaves the last usable data on screen.
 
 ## Worked example
 
