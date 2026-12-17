@@ -1,0 +1,17 @@
+# Generated output and local copies of the raw feeds
+/build/
+/dist/
+/testdata/
+*.exe
+*.pdb
+*.zip
+*.csv
+*.tmp
+*.log
+/.vs/
+*.user
+*.suo
+Thumbs.db
+Desktop.ini
+.env
+.env.*
